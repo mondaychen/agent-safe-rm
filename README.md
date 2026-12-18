@@ -62,23 +62,40 @@ To see the roots that are in effect, run `agent-safe-rm --roots`.
 
 ## Installation
 
+### With the install script
+
+Go is not necessary. The script downloads a pre-built binary for macOS or
+Linux (Intel or ARM) and makes sure that its SHA-256 checksum is correct:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mondaychen/agent-safe-rm/main/install.sh | sh
+```
+
+The script puts the binary in `~/.local/bin` and makes the guard link
+`~/.agent-safe-rm/shims/rm`. It does not change the `PATH` and does not change
+shell files. To install a specific release or to use different directories,
+set the variables that the start of `install.sh` describes.
+
+You can also download an archive from the
+[releases page](https://github.com/mondaychen/agent-safe-rm/releases).
+
+### With Go
+
 Go 1.25 or later is necessary.
 
 ```sh
 go install github.com/mondaychen/agent-safe-rm@latest
-```
-
-To install the guard, make a directory that contains a symbolic link with the
-name `rm`, and put this directory first in the `PATH` of the shell that the
-agent uses:
-
-```sh
 mkdir -p ~/.agent-safe-rm/shims
 ln -s "$(go env GOPATH)/bin/agent-safe-rm" ~/.agent-safe-rm/shims/rm
 ```
 
-Then tell the agent, in its instructions file, to use `agent-safe-rm` for
-temporary files, and permit that command in the settings of the agent.
+### Make the tool active
+
+1. Put `~/.agent-safe-rm/shims` first in the `PATH` of the shell that the
+   agent uses. This makes the guard active.
+2. Tell the agent, in its instructions file, to use `agent-safe-rm` for
+   temporary files.
+3. Permit the command `agent-safe-rm` in the settings of the agent.
 
 ## How the path check works
 
@@ -105,6 +122,14 @@ temporary files, and permit that command in the settings of the agent.
 ```sh
 go test ./...
 go build .
+```
+
+To make a release, push a version tag. A GitHub workflow runs the tests,
+builds the archives, and makes the release:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
 ```
 
 The end-to-end test runs the dangerous commands for real, in a container. It

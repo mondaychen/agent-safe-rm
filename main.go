@@ -18,6 +18,9 @@ import (
 
 const prog = "agent-safe-rm"
 
+// version is set at build time with -ldflags "-X main.version=...".
+var version = "dev"
+
 func main() {
 	if filepath.Base(os.Args[0]) == "rm" {
 		os.Exit(runGuard(os.Args[1:]))

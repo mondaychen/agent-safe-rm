@@ -12,7 +12,7 @@ import (
 )
 
 const strictUsage = `Usage: agent-safe-rm [-rfvdn] [--] PATH...
-       agent-safe-rm --roots
+       agent-safe-rm --roots | --version
 
 Deletes PATH only if it is inside a safe root. If one PATH is outside the
 safe roots, the command deletes nothing.
@@ -23,6 +23,7 @@ safe roots, the command deletes nothing.
   -d, --dir            remove empty directories
   -n, --dry-run        print what the command would remove, remove nothing
       --roots          print the safe roots
+      --version        print the version
       --help           print this help
 
 The safe roots come from ~/.config/agent-safe-rm/roots (one path on each
@@ -31,7 +32,7 @@ line). Without this file, the safe root is /tmp.
 
 type strictOpts struct {
 	recursive, force, verbose, dir, dryRun bool
-	showRoots, help                        bool
+	showRoots, showVersion, help           bool
 }
 
 func parseStrict(args []string) (strictOpts, []string, error) {
@@ -55,6 +56,8 @@ func parseStrict(args []string) (strictOpts, []string, error) {
 				o.dryRun = true
 			case "--roots":
 				o.showRoots = true
+			case "--version":
+				o.showVersion = true
 			case "--help":
 				o.help = true
 			default:
@@ -103,6 +106,10 @@ func strict(args []string, pol safepath.Policy, stdout, stderr io.Writer) int {
 	}
 	if o.help {
 		fmt.Fprint(stdout, strictUsage)
+		return 0
+	}
+	if o.showVersion {
+		fmt.Fprintf(stdout, "%s %s\n", prog, version)
 		return 0
 	}
 	if o.showRoots {
