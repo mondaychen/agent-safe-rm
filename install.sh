@@ -7,15 +7,19 @@
 #   1. Downloads the archive for this platform from the GitHub release.
 #   2. Makes sure that the SHA-256 checksum of the archive is correct.
 #   3. Puts the binary in ~/.local/bin.
-#   4. Makes the guard link ~/.agent-safe-rm/shims/rm.
-#
-# The script does not change the PATH and does not change shell files.
+#   4. Makes the guard directory ~/.agent-safe-rm/shims, with the links
+#      "rm" (the guard) and "agent-safe-rm".
+#   5. Asks if it must add the guard directory to the PATH in your shell
+#      file (~/.zshrc or ~/.bashrc). This makes the tool active. Without
+#      the answer "y", the script does not change shell files.
 #
 # Settings (environment variables):
 #   AGENT_SAFE_RM_VERSION   release to install, for example v0.1.0 (default: latest)
 #   AGENT_SAFE_RM_BIN_DIR   directory for the binary (default: ~/.local/bin)
 #   AGENT_SAFE_RM_SHIM_DIR  directory for the guard link (default: ~/.agent-safe-rm/shims)
 #   AGENT_SAFE_RM_BASE_URL  download address, for a mirror or a test
+#   AGENT_SAFE_RM_ADD_TO_PATH  "yes" or "no": the answer to the question
+#                           about the PATH, for an install without a terminal
 set -eu
 
 REPO=mondaychen/agent-safe-rm
@@ -93,19 +97,85 @@ main() {
 	chmod 755 "$bin_dir/$NAME.new"
 	mv -f "$bin_dir/$NAME.new" "$bin_dir/$NAME"
 	ln -sf "$bin_dir/$NAME" "$shim_dir/rm"
+	ln -sf "$bin_dir/$NAME" "$shim_dir/$NAME"
 
 	echo
 	echo "Installed: $("$bin_dir/$NAME" --version)"
 	echo "  binary     : $bin_dir/$NAME"
-	echo "  guard link : $shim_dir/rm"
+	echo "  guard      : $shim_dir/rm"
 	echo "  safe roots : $("$bin_dir/$NAME" --roots | tr '\n' ' ')"
 	echo
-	case ":$PATH:" in
-	*":$bin_dir:"*) ;;
-	*) echo "Add $bin_dir to your PATH to use the command $NAME." ;;
+	add_to_path
+	echo
+	echo "Two steps are left. The README describes them:"
+	echo "  - Permit the command $NAME in the settings of your agent."
+	echo "  - Add the instructions to the instructions file of your agent."
+	echo "  https://github.com/$REPO#make-the-tool-active"
+}
+
+# shell_file prints the file that sets the PATH for the shell of the user.
+shell_file() {
+	case ${SHELL##*/} in
+	zsh) echo "${ZDOTDIR:-$HOME}/.zshrc" ;;
+	bash)
+		# On macOS a terminal starts bash as a login shell, which does
+		# not read ~/.bashrc.
+		if [ "$(uname -s)" = Darwin ]; then echo "$HOME/.bash_profile"; else echo "$HOME/.bashrc"; fi
+		;;
 	esac
-	echo "The guard is not active yet. To make it active for an agent, put"
-	echo "$shim_dir first in the PATH of the shell that the agent uses."
+}
+
+manual_path() {
+	echo "The tool is not active yet. To make it active, put the guard directory"
+	echo "first in the PATH of the shell that your agent uses, for example with"
+	echo "this line at the end of your shell file:"
+	echo "  $path_line"
+}
+
+# add_to_path asks the question and, for the answer "y", adds one line to
+# the end of the shell file. A line at the end puts the guard first.
+add_to_path() {
+	path_line="export PATH=\"$shim_dir:\$PATH\" # $NAME"
+	file=$(shell_file)
+	if [ -z "$file" ]; then
+		echo "The shell ${SHELL:-unknown} is not known to this script."
+		manual_path
+		return
+	fi
+	if [ -f "$file" ] && grep -q -F "$shim_dir:" "$file"; then
+		echo "$file already puts the guard directory in the PATH. No change."
+		return
+	fi
+
+	answer=${AGENT_SAFE_RM_ADD_TO_PATH:-}
+	if [ -z "$answer" ]; then
+		echo "Make the tool active? This adds one line to the end of $file:"
+		echo "  $path_line"
+		echo "Then rm is the guard in your new shells and in the agents that you start"
+		echo "from them. The guard applies to your own rm commands too."
+		printf "Add the line? [y/N] "
+		# With "curl ... | sh" the standard input is the script, thus the
+		# answer comes from the terminal.
+		if [ -t 0 ]; then
+			read -r answer || answer=
+		elif (: </dev/tty) 2>/dev/null; then
+			read -r answer </dev/tty || answer=
+		else
+			echo
+			echo "No terminal is available for the answer."
+			answer=no
+		fi
+	fi
+	case $answer in
+	y | Y | yes | YES | Yes)
+		printf '\n%s\n' "$path_line" >>"$file"
+		echo "Added the line to $file. Open a new terminal, then start your agent from it."
+		;;
+	*)
+		echo "$file is not changed."
+		manual_path
+		;;
+	esac
 }
 
 # The call is on the last line. Thus a download that stops in the middle

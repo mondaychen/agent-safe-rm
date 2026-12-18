@@ -71,10 +71,15 @@ Linux (Intel or ARM) and makes sure that its SHA-256 checksum is correct:
 curl -fsSL https://raw.githubusercontent.com/mondaychen/agent-safe-rm/main/install.sh | sh
 ```
 
-The script puts the binary in `~/.local/bin` and makes the guard link
-`~/.agent-safe-rm/shims/rm`. It does not change the `PATH` and does not change
-shell files. To install a specific release or to use different directories,
-set the variables that the start of `install.sh` describes.
+The script puts the binary in `~/.local/bin` and makes the guard directory
+`~/.agent-safe-rm/shims`. Then it asks if it must add the guard directory to
+the `PATH` in your shell file (`~/.zshrc` or `~/.bashrc`). If you answer "y",
+the tool is active in your new shells. Without this answer, the script does
+not change shell files. To give the answer in advance, set
+`AGENT_SAFE_RM_ADD_TO_PATH` to `yes` or `no`.
+
+To install a specific release or to use different directories, set the
+variables that the start of `install.sh` describes.
 
 You can also download an archive from the
 [releases page](https://github.com/mondaychen/agent-safe-rm/releases).
@@ -87,15 +92,78 @@ Go 1.25 or later is necessary.
 go install github.com/mondaychen/agent-safe-rm@latest
 mkdir -p ~/.agent-safe-rm/shims
 ln -s "$(go env GOPATH)/bin/agent-safe-rm" ~/.agent-safe-rm/shims/rm
+ln -s "$(go env GOPATH)/bin/agent-safe-rm" ~/.agent-safe-rm/shims/agent-safe-rm
 ```
 
-### Make the tool active
+## Make the tool active
 
-1. Put `~/.agent-safe-rm/shims` first in the `PATH` of the shell that the
-   agent uses. This makes the guard active.
-2. Tell the agent, in its instructions file, to use `agent-safe-rm` for
-   temporary files.
-3. Permit the command `agent-safe-rm` in the settings of the agent.
+There are three steps. The install script can do the first step for you.
+
+### 1. Put the guard directory first in the PATH
+
+Add this line to the end of your shell file, for example `~/.zshrc`:
+
+```sh
+export PATH="$HOME/.agent-safe-rm/shims:$PATH"
+```
+
+Then open a new terminal and start your agent from it. In that terminal, and
+in the agents that you start from it, `rm` is the guard and `agent-safe-rm`
+is available. The guard applies to your own `rm` commands too.
+
+To make the guard inactive, remove the line.
+
+### 2. Permit the command in the settings of the agent
+
+Because `agent-safe-rm` deletes only inside the safe roots, you can let the
+agent run it without a prompt.
+
+For Claude Code, add this rule to `~/.claude/settings.json`:
+
+```json
+{
+  "permissions": {
+    "allow": ["Bash(agent-safe-rm *)"]
+  }
+}
+```
+
+For other agents, add `agent-safe-rm` to the list of permitted commands in
+the settings of the agent.
+
+Do not permit `rm` in the same way. The guard refuses only the catastrophic
+targets, thus the usual prompt for `rm` is still necessary.
+
+### 3. Tell the agent to use the tool
+
+Add the text from the next section to the instructions file of the agent.
+
+### Claude Code has its own check for rm
+
+Recent versions of Claude Code have a built-in check for `rm` that refuses
+the home directory and the system directories. The two checks work together:
+the built-in check runs first, then it passes the command to this guard. This
+tool adds the safe roots, the command without a prompt, and more protected
+targets, for example the parents of the working directory.
+
+## Instructions for the agent
+
+Copy this text into the instructions file of your agent, for example
+`CLAUDE.md` or `AGENTS.md`:
+
+```markdown
+## Deleting files
+
+- To delete temporary files, use `agent-safe-rm` and not `rm`. Example:
+  `agent-safe-rm -rf /tmp/my-test-data`. It deletes only inside the safe
+  roots. Run `agent-safe-rm --roots` to see them.
+- Put scratch data and test output in a safe root, so that you can delete
+  them without approval.
+- Use `rm` only for files outside the safe roots, such as build output in
+  the project.
+- If `agent-safe-rm` or `rm` prints "refused", stop and ask the user. Do not
+  try a different command such as `/bin/rm`, `find -delete`, or a script.
+```
 
 ## How the path check works
 
